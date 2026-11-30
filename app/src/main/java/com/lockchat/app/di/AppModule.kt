@@ -10,12 +10,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-/**
- * Módulo Hilt para dependencias de infraestructura.
- *
- * Provee: Room DB, DAOs.
- * SharedPreferences eliminado — reemplazado por IdentityDataStore (DataStore).
- */
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
@@ -30,8 +24,9 @@ object AppModule {
             AppDatabase::class.java,
             "lockchat.db"
         )
-        .fallbackToDestructiveMigration() // dev: OK; producción: usar Migration
-        .build()
+            .addMigrations(AppDatabase.MIGRATION_3_4)
+            .fallbackToDestructiveMigration()
+            .build()
 
     @Provides
     @Singleton

@@ -10,7 +10,8 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202024.05-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white&labelColor=0D0D0D)](https://developer.android.com/jetpack/compose)
 [![License](https://img.shields.io/badge/licencia-GNU%20GPLv3-00FF41?style=for-the-badge&labelColor=0D0D0D)](LICENSE)
 
-[🌐 Página oficial](https://tempmufld28.github.io/Lock-Chat/) ·
+[🌐 Página oficial](https://tempmufld28.github.io/Lock-Chat-Web/) ·
+[💻 Repo Web](https://github.com/tempMufld28/Lock-Chat-Web) ·
 [📦 Releases](https://github.com/tempMufld28/Lock-Chat/releases)
 
 </div>
@@ -139,41 +140,42 @@ Lock-Chat/
 │           │   ├── repository/           # Implementaciones de repositorios
 │           │   └── transport/
 │           │       ├── TransportManager.kt
-│           │       ├── ble/BleTransport.kt       # GATT bidireccional + cola con ACK
-│           │       └── lora/LoRaUsbTransport.kt  # Driver USB serial ESP32
+│           │       ├── HybridRouter.kt           # Enrutamiento adaptativo + histéresis
+│           │       ├── ble/BleTransport.kt       # GATT bidireccional + RSSI EWMA + MTU
+│           │       └── lora/
+│           │           ├── LoRaFrameCodec.kt     # Códec LC2 + CRC16 + AT
+│           │           └── LoRaUsbTransport.kt   # Driver USB-C serial + watchdog
 │           ├── di/                       # AppModule · RepositoryModule (Hilt)
 │           ├── domain/
 │           │   ├── model/                # Contact · Identity · Message · Transport
+│           │   ├── pairing/              # PairingPayloadCodec (QR v2 / Llave)
 │           │   └── repository/           # Interfaces de repositorios
 │           ├── service/
 │           │   └── MeshForegroundService.kt      # Transporte en background
 │           ├── transport/
-│           │   └── UsbEventReceiver.kt           # Detección attach/detach USB
+│           │   └── UsbEventReceiver.kt           # Detección attach/detach/permiso USB
 │           └── ui/
-│               ├── components/           # SignalWavesIcon y componentes reutilizables
+│               ├── components/           # SignalWavesIcon · LockChatQrCode
 │               ├── navigation/NavGraph.kt
 │               ├── theme/                # Color · Theme · Type
 │               └── screens/
 │                   ├── onboarding/       # Creación de identidad
 │                   ├── chats/            # Lista de conversaciones
 │                   ├── chatdetail/       # Conversación individual
-│                   ├── addcontact/       # Escáner QR
+│                   ├── addcontact/       # Escáner QR + Llave textual
 │                   ├── solicitudes/      # Buzón de remitentes desconocidos
-│                   ├── diagnostico/      # Estado BLE en tiempo real
+│                   ├── diagnostico/      # Estado BLE / LoRa USB en tiempo real
 │                   ├── ping/             # Medición RTT
 │                   └── profile/          # Perfil e identidad
-├── Page/                                # Página de descarga (GitHub Pages)
-│   ├── index.html
-│   ├── style.css
-│   └── script.js
 ├── .github/workflows/
-│   ├── android.yml                      # Build + release APK (tag → release)
-│   └── pages.yml                        # Deploy de Page/ a GitHub Pages
+│   └── android.yml                      # Tests + build + release APK + SHA-256
 ├── gradle/libs.versions.toml            # Catálogo de versiones
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── README.md
 ```
+
+> 🌐 El sitio web oficial y portal de descarga ahora vive en un repositorio independiente: **[tempMufld28/Lock-Chat-Web](https://github.com/tempMufld28/Lock-Chat-Web)** (`https://tempmufld28.github.io/Lock-Chat-Web/`).
 
 ---
 
@@ -214,7 +216,7 @@ Para compilar el release firmado, configura tu keystore en `app/build.gradle.kts
 
 La forma más sencilla es desde la página oficial:
 
-> 🌐 **https://tempmufld28.github.io/Lock-Chat/**
+> 🌐 **https://tempmufld28.github.io/Lock-Chat-Web/**
 
 O descarga directamente el APK desde el último release:
 
@@ -247,16 +249,16 @@ Pasos de instalación:
 
 ##  Roadmap
 
-- [x] Transporte BLE bidireccional con ACK
-- [x] Identidad descentralizada + descubrimiento QR
+- [x] Transporte BLE bidireccional con ACK y medición RSSI (EWMA) + fragmentación MTU
+- [x] Identidad descentralizada + descubrimiento QR v2 y Llave textual (`lockchat://pair`)
 - [x] Buzón de Solicitudes y notificaciones locales
-- [x] Diagnóstico BLE en tiempo real
-- [x] Driver USB serial para LoRa (ESP32)
-- [x] Página de descarga + CI/CD con releases automáticos
-- [x] Cifrado E2E con X3DH / Double Ratchet
-- [x] SQLCipher para base de datos cifrada
-- [x] Bloqueo biométrico de la app
-- [x] Topología mesh multi-salto (mesh routing)
+- [x] Diagnóstico BLE / LoRa USB-C en tiempo real con selector de política
+- [x] Driver USB-C serial para LoRa (ESP32) con handshake AT, watchdog y failover automático BLE ↔ LoRa
+- [x] Sitio web desacoplado en `Lock-Chat-Web` + CI/CD con releases y SHA-256
+- [ ] Cifrado E2E completo con X3DH / Double Ratchet
+- [ ] SQLCipher para base de datos cifrada
+- [ ] Bloqueo biométrico de la app
+- [ ] Topología mesh multi-salto (mesh routing)
 
 ---
 

@@ -8,6 +8,8 @@ import com.lockchat.app.data.repository.MensajeRepositoryImpl
 import com.lockchat.app.data.transport.TransportManager
 import com.lockchat.app.domain.model.MessageStatus
 import com.lockchat.app.domain.model.MessageUi
+import com.lockchat.app.domain.model.TransportChannel
+import com.lockchat.app.domain.model.TransportUiState
 import com.lockchat.app.domain.repository.ContactRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -19,6 +21,7 @@ data class ChatDetailUiState(
     val nodeIdFormatted: String = "",
     val isOnline: Boolean       = false,
     val channelInfo: String     = "BLE directo",
+    val activeChannel: TransportChannel = TransportChannel.NONE,
     val messages: List<MessageUi> = emptyList(),
     val inputText: String       = "",
     val isSending: Boolean      = false,
@@ -37,7 +40,6 @@ class ChatDetailViewModel @Inject constructor(
     private val contactId: String = checkNotNull(savedStateHandle["contactId"])
 
     init {
-        // Marcar este chat como activo para suprimir notificaciones mientras está abierto
         messageNotifier.setActiveChat(contactId)
     }
 
@@ -48,25 +50,54 @@ class ChatDetailViewModel @Inject constructor(
     val uiState: StateFlow<ChatDetailUiState> = combine(
         contactRepository.observeAll(),
         mensajeRepository.getMessages(contactId),
-        transportManager.connectedPeers,
+        transportManager.activeTransport,
+        transportManager.peerMetrics,
         _inputText,
-        _isSending
-    ) { contacts, messages, peers, input, sending ->
+        _isSending,
+        _sendError
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val contacts = values[0] as List<com.lockchat.app.domain.model.Contact>
+        @Suppress("UNCHECKED_CAST")
+        val messages = values[1] as List<MessageUi>
+        val activeTransport = values[2] as TransportUiState
+        @Suppress("UNCHECKED_CAST")
+        val peerMetrics = values[3] as Map<String, com.lockchat.app.domain.model.LinkMetric>
+        val input = values[4] as String
+        val sending = values[5] as Boolean
+        val sendError = values[6] as String?
+
         val contact = contacts.find { it.nodeId == contactId }
-        val transport = transportManager.activeTransport.value
+        val metric = peerMetrics[contactId]
+        val activeChannel = metric?.activeChannel ?: when (activeTransport) {
+            TransportUiState.LORA_USB -> TransportChannel.LORA
+            TransportUiState.BLE_DIRECT -> TransportChannel.BLE
+            else -> TransportChannel.NONE
+        }
+        val loraInfo = transportManager.loRaUsbTransport.nodeInfo.value
+        val channelLabel = when (activeChannel) {
+            TransportChannel.BLE -> {
+                val rssi = metric?.bleRssiEwma?.let { " · ${it} dBm" } ?: ""
+                "BLE DIRECTO$rssi"
+            }
+            TransportChannel.LORA -> {
+                val freq = loraInfo?.freqMhz?.let { " · $it MHz" } ?: " · 915 MHz"
+                val snr = metric?.loraSnr?.let { " · SNR ${it}dB" } ?: ""
+                "LoRa USB-C$freq$snr"
+            }
+            TransportChannel.NONE -> "SIN CONEXIÓN — COLA LOCAL"
+        }
 
         ChatDetailUiState(
             contactHandle   = contact?.handle ?: "desconocido",
             nodeIdFormatted = contact?.nodeIdFormatted ?: contactId,
-            isOnline        = peers.containsKey(contactId),
-            channelInfo     = when (transport) {
-                com.lockchat.app.domain.model.TransportUiState.LORA_USB   -> "LoRa 915 MHz"
-                com.lockchat.app.domain.model.TransportUiState.BLE_DIRECT -> "BLE directo"
-                else -> "Sin conexión"
-            },
-            messages  = messages,
-            inputText = input,
-            isSending = sending
+            isOnline        = activeChannel != TransportChannel.NONE,
+            channelInfo     = channelLabel,
+            activeChannel   = activeChannel,
+            messages        = messages,
+            inputText       = input,
+            isSending       = sending,
+            sendError       = sendError
         )
     }.stateIn(
         scope        = viewModelScope,
@@ -79,6 +110,10 @@ class ChatDetailViewModel @Inject constructor(
         _sendError.value = null
     }
 
+    fun onErrorDismissed() {
+        _sendError.value = null
+    }
+
     fun onSend() {
         val content = _inputText.value.trim()
         if (content.isBlank() || _isSending.value) return
@@ -86,45 +121,60 @@ class ChatDetailViewModel @Inject constructor(
         viewModelScope.launch {
             _isSending.value = true
             _inputText.value = ""
+            _sendError.value = null
 
             try {
-                // 1. Persistir en Room como SENDING — obtener el msgId generado
-                val saveResult = mensajeRepository.sendMessage(contactId, content)
+                val saveResult = mensajeRepository.sendMessage(
+                    contactId = contactId,
+                    content = content,
+                    initialStatus = MessageStatus.SENDING
+                )
                 val msgId = saveResult.getOrNull()
+                val transportResult = transportManager.sendMessage(contactId, content, existingMsgId = msgId)
 
-                // 2. Enviar via transport (BLE o LoRa)
-                val transportResult = transportManager.sendMessage(contactId, content)
-
-                // 3. Actualizar status en Room según resultado del transport
                 if (msgId != null) {
                     transportResult.fold(
-                        onSuccess = {
-                            mensajeRepository.updateStatus(msgId, MessageStatus.SENT)
+                        onSuccess = { channel ->
+                            mensajeRepository.updateChannelAndStatus(msgId, channel.name, MessageStatus.SENT)
                         },
-                        onFailure = {
-                            mensajeRepository.updateStatus(msgId, MessageStatus.FAILED)
+                        onFailure = { e ->
+                            val hasAnyLink = uiState.value.activeChannel != TransportChannel.NONE
+                            val nextStatus = if (hasAnyLink) MessageStatus.FAILED else MessageStatus.QUEUED
+                            mensajeRepository.updateStatus(msgId, nextStatus)
+                            _sendError.value = if (nextStatus == MessageStatus.QUEUED) {
+                                "Sin enlace activo: mensaje encolado para reenvío automático"
+                            } else {
+                                e.message ?: "Error al enviar mensaje"
+                            }
                         }
                     )
                 }
-
-                // 4. Actualizar UI
-                transportResult.fold(
-                    onSuccess = { /* ok */ },
-                    onFailure = { e ->
-                        _sendError.value = e.message
-                    }
-                )
             } catch (e: Exception) {
-                // Cualquier excepción no capturada por Result (CancellationException, etc.)
                 _sendError.value = e.message ?: "Error inesperado al enviar"
             } finally {
-                // SIEMPRE resetear isSending, incluso si hubo excepción
                 _isSending.value = false
             }
         }
     }
 
-    /** Marca todos los mensajes de este contacto como leídos */
+    fun onRetryMessage(msgId: String) {
+        viewModelScope.launch {
+            val entity = mensajeRepository.getById(msgId) ?: return@launch
+            mensajeRepository.updateStatus(msgId, MessageStatus.SENDING)
+            val result = transportManager.sendMessage(contactId, entity.content, existingMsgId = msgId)
+            result.fold(
+                onSuccess = { channel ->
+                    mensajeRepository.updateChannelAndStatus(msgId, channel.name, MessageStatus.SENT)
+                    _sendError.value = null
+                },
+                onFailure = { e ->
+                    mensajeRepository.updateStatus(msgId, MessageStatus.FAILED)
+                    _sendError.value = e.message ?: "Reintento fallido"
+                }
+            )
+        }
+    }
+
     fun onScreenEntered() {
         viewModelScope.launch {
             mensajeRepository.markAllRead(contactId)
@@ -133,7 +183,6 @@ class ChatDetailViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        // Al salir del chat, permitir nuevamente notificaciones de este contacto
         messageNotifier.setActiveChat(null)
     }
 }

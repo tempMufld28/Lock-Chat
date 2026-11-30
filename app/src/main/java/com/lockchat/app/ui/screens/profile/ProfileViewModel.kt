@@ -2,28 +2,29 @@ package com.lockchat.app.ui.screens.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lockchat.app.data.local.ThemePreferences
 import com.lockchat.app.domain.model.Contact
 import com.lockchat.app.domain.model.Identity
+import com.lockchat.app.domain.pairing.PairingPayloadCodec
 import com.lockchat.app.domain.repository.ContactRepository
 import com.lockchat.app.domain.repository.IdentityRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import org.json.JSONObject
-import com.lockchat.app.data.local.ThemePreferences
 import javax.inject.Inject
 
 data class ProfileUiState(
-    val handle: String          = "",
-    val nodeIdFormatted: String = "",
-    val qrData: String          = "",      // JSON del QR propio
-    val contacts: List<Contact> = emptyList(),
-    val isEditingHandle: Boolean = false,
-    val editHandleText: String  = "",
-    val editHandleError: String? = null,
+    val handle: String             = "",
+    val nodeIdFormatted: String    = "",
+    val fingerprint: String        = "",
+    val qrData: String             = "",
+    val contacts: List<Contact>    = emptyList(),
+    val isEditingHandle: Boolean   = false,
+    val editHandleText: String     = "",
+    val editHandleError: String?   = null,
     val showWarningDialog: Boolean = false,
-    val isLoading: Boolean      = false,
-    val error: String?          = null
+    val isLoading: Boolean         = false,
+    val error: String?             = null
 ) {
     val initials: String get() = handle.take(2).uppercase()
 }
@@ -35,11 +36,10 @@ class ProfileViewModel @Inject constructor(
     private val themePreferences: ThemePreferences
 ) : ViewModel() {
 
-    private val _isEditingHandle      = MutableStateFlow(false)
-    private val _editHandleText       = MutableStateFlow("")
-    private val _editHandleError      = MutableStateFlow<String?>(null)
-    private val _showWarningDialog    = MutableStateFlow(false)
-    private val _isLoading            = MutableStateFlow(false)
+    private val _isEditingHandle   = MutableStateFlow(false)
+    private val _editHandleText    = MutableStateFlow("")
+    private val _editHandleError   = MutableStateFlow<String?>(null)
+    private val _showWarningDialog = MutableStateFlow(false)
 
     val isDarkMode: StateFlow<Boolean> = themePreferences.isDarkMode
         .stateIn(
@@ -64,14 +64,23 @@ class ProfileViewModel @Inject constructor(
         val editError = array[4] as String?
         val showWarning = array[5] as Boolean
 
+        val qrPayload = if (identity != null && identity.publicKey.isNotBlank()) {
+            runCatching {
+                PairingPayloadCodec.encodeV2(identity.nodeId, identity.handle, identity.publicKey)
+            }.getOrDefault("")
+        } else {
+            ""
+        }
+
         ProfileUiState(
-            handle          = identity?.handle ?: "",
-            nodeIdFormatted = identity?.nodeIdFormatted ?: "",
-            qrData          = identity?.let { buildQrJson(it.nodeId, it.handle) } ?: "",
-            contacts        = contacts,
-            isEditingHandle = editing,
-            editHandleText  = editText,
-            editHandleError = editError,
+            handle            = identity?.handle ?: "",
+            nodeIdFormatted   = identity?.nodeIdFormatted ?: "",
+            fingerprint       = identity?.fingerprint ?: "",
+            qrData            = qrPayload,
+            contacts          = contacts,
+            isEditingHandle   = editing,
+            editHandleText    = editText,
+            editHandleError   = editError,
             showWarningDialog = showWarning
         )
     }.stateIn(
@@ -86,7 +95,7 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun onHandleTextChange(text: String) {
-        val clean = text.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(10)
+        val clean = text.lowercase().filter { it.isLetterOrDigit() || it == '_' }.take(16)
         _editHandleText.value = clean
         _editHandleError.value = null
     }
@@ -106,13 +115,12 @@ class ProfileViewModel @Inject constructor(
             return
         }
 
-        if (newHandle.length != 10) {
-            _editHandleError.value = "Debe tener exactamente 10 caracteres"
+        if (newHandle.length !in 3..16) {
+            _editHandleError.value = "Debe tener entre 3 y 16 caracteres"
             return
         }
 
         if (oldHandle.isNotBlank()) {
-            // Mostrar advertencia si ya tenía un handle configurado
             _showWarningDialog.value = true
         } else {
             executeSaveHandle(newHandle)
@@ -121,8 +129,7 @@ class ProfileViewModel @Inject constructor(
 
     fun onConfirmHandleChange() {
         _showWarningDialog.value = false
-        val newHandle = _editHandleText.value.trim()
-        executeSaveHandle(newHandle)
+        executeSaveHandle(_editHandleText.value.trim())
     }
 
     fun onCancelHandleChange() {
@@ -131,20 +138,12 @@ class ProfileViewModel @Inject constructor(
 
     private fun executeSaveHandle(newHandle: String) {
         viewModelScope.launch {
-            _isLoading.value = true
             identityRepository.updateHandle(newHandle)
                 .fold(
-                    onSuccess = {
-                        android.util.Log.i("ProfileViewModel", "Handle actualizado exitosamente a: $newHandle")
-                        _editHandleError.value = null
-                    },
-                    onFailure = { e ->
-                        android.util.Log.e("ProfileViewModel", "Error al actualizar handle", e)
-                        _editHandleError.value = e.message ?: "Error al guardar handle"
-                    }
+                    onSuccess = { _editHandleError.value = null },
+                    onFailure = { e -> _editHandleError.value = e.message ?: "Error al guardar handle" }
                 )
             _isEditingHandle.value = false
-            _isLoading.value = false
         }
     }
 
@@ -158,12 +157,4 @@ class ProfileViewModel @Inject constructor(
             contactRepository.deleteContact(nodeId)
         }
     }
-
-    private fun buildQrJson(nodeId: String, handle: String): String =
-        JSONObject()
-            .put("v", 1)
-            .put("nodeId", nodeId)
-            .put("handle", handle)
-            .put("transport", "BLE")
-            .toString()
 }

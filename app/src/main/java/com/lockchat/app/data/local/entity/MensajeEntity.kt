@@ -33,7 +33,8 @@ data class MensajeEntity(
     val content: String,            // texto plano (fase BLE)
     val timestamp: Long,            // Unix ms
     val leido: Boolean = false,
-    val status: String = "SENDING"  // SENDING | SENT | DELIVERED | FAILED
+    val status: String = "SENDING", // QUEUED | SENDING | SENT | DELIVERED | FAILED
+    val transportChannel: String = "BLE"
 ) {
     override fun equals(other: Any?) = other is MensajeEntity && msgId == other.msgId
     override fun hashCode() = msgId.hashCode()

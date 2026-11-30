@@ -7,6 +7,7 @@ import com.lockchat.app.domain.model.LatencySample
 import com.lockchat.app.domain.model.NodeUi
 import com.lockchat.app.domain.model.PacketLogEntry
 import com.lockchat.app.domain.model.PingStats
+import com.lockchat.app.domain.model.TransportChannel
 import com.lockchat.app.domain.repository.ContactRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
@@ -42,24 +43,24 @@ class PingViewModel @Inject constructor(
     private val timeFormat = SimpleDateFormat("hh:mm:ss a", Locale("es", "MX"))
 
     init {
-        // Observar contactos guardados y cruzar con peers conectados en tiempo real
         viewModelScope.launch {
             combine(
                 contactRepository.observeAll(),
-                transportManager.connectedPeers
-            ) { contacts, peers ->
+                transportManager.peerMetrics
+            ) { contacts, metrics ->
                 contacts.map { contact ->
+                    val channel = metrics[contact.nodeId]?.activeChannel ?: TransportChannel.NONE
                     NodeUi(
                         nodeId = contact.nodeId,
                         handle = contact.handle,
-                        isOnline = peers.containsKey(contact.nodeId)
+                        isOnline = channel != TransportChannel.NONE
                     )
                 }
             }.collect { nodes ->
                 _uiState.update { state ->
                     state.copy(
                         availableNodes = nodes,
-                        selectedNode   = state.selectedNode?.let { sel ->
+                        selectedNode = state.selectedNode?.let { sel ->
                             nodes.find { it.nodeId == sel.nodeId }
                         } ?: nodes.firstOrNull()
                     )
@@ -88,12 +89,13 @@ class PingViewModel @Inject constructor(
         }
 
         pingJob = viewModelScope.launch {
-            // Enviar un ping cada segundo
             while (isActive) {
                 val currentSeq = ++seq
 
-                val result = transportManager.ping(node.nodeId, currentSeq)
-                val rtt = result.getOrNull()?.toInt()
+                val result = transportManager.pingWithChannel(node.nodeId, currentSeq)
+                val pair = result.getOrNull()
+                val rtt = pair?.first?.toInt()
+                val channel = pair?.second ?: TransportChannel.NONE
                 val isTimeout = rtt == null
 
                 val logEntry = PacketLogEntry(
@@ -101,11 +103,12 @@ class PingViewModel @Inject constructor(
                     seq       = currentSeq,
                     nodeId    = node.nodeId,
                     latencyMs = rtt,
-                    isTimeout = isTimeout
+                    isTimeout = isTimeout,
+                    channel   = channel
                 )
 
                 _uiState.update { state ->
-                    val newSamples = state.latencySamples + LatencySample(currentSeq, rtt)
+                    val newSamples = state.latencySamples + LatencySample(currentSeq, rtt, channel)
                     val newLog     = (listOf(logEntry) + state.packetLog).take(100)
 
                     val received = newSamples.count { it.latencyMs != null }

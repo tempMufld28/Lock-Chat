@@ -11,14 +11,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lockchat.app.domain.model.TransportPolicy
 import com.lockchat.app.ui.theme.LockChatTheme
 import com.lockchat.app.ui.theme.TerminalFontFamily
+import kotlinx.coroutines.launch
 
 @Composable
 fun DiagnosticoScreen(
@@ -26,8 +30,12 @@ fun DiagnosticoScreen(
     onNavigateBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Row(
                 modifier = Modifier
@@ -44,7 +52,7 @@ fun DiagnosticoScreen(
                     )
                 }
                 Text(
-                    text = "DIAGNOSTICO BLE",
+                    text = "DIAGNOSTICO BLE / LoRa USB",
                     style = MaterialTheme.typography.titleMedium,
                     color = LockChatTheme.colors.onBackground,
                     fontFamily = TerminalFontFamily,
@@ -62,60 +70,115 @@ fun DiagnosticoScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // ── Identidad local ──
             DiagnosticoSection("IDENTIDAD LOCAL") {
                 DiagnosticoRow("handle", state.localHandle)
                 DiagnosticoRow("nodeId", state.localNodeId)
             }
 
-            // ── Estado del transporte ──
-            DiagnosticoSection("TRANSPORTE") {
-                DiagnosticoRow("activo", state.activeTransport.name)
+            DiagnosticoSection("POLÍTICA DE ENRUTAMIENTO") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        TransportPolicy.AUTO to "AUTO",
+                        TransportPolicy.BLE_ONLY to "SOLO BLE",
+                        TransportPolicy.LORA_ONLY to "SOLO LoRa"
+                    ).forEach { (policy, label) ->
+                        FilterChip(
+                            selected = state.policy == policy,
+                            onClick = { viewModel.setPolicy(policy) },
+                            label = { Text(label, fontFamily = TerminalFontFamily, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(4.dp)
+                        )
+                    }
+                }
+                DiagnosticoRow("transporteActivo", state.activeTransport.name)
                 DiagnosticoRow("bleState", state.bleState.name)
-                DiagnosticoRow(
-                    "bluetoothOn",
-                    if (state.bluetoothEnabled) "SI" else "NO"
-                )
+                DiagnosticoRow("bluetoothOn", if (state.bluetoothEnabled) "SI" else "NO")
             }
 
-            // ── Peers descubiertos ──
-            DiagnosticoSection("PEERS DESCUBIERTOS (${state.discoveredPeers.size})") {
-                if (state.discoveredPeers.isEmpty()) {
+            DiagnosticoSection("MÓDULO USB-C / LoRa") {
+                DiagnosticoRow("usbState", state.usbState.name)
+                state.usbDeviceInfo?.let { dev ->
+                    DiagnosticoRow("dispositivo", dev.productName)
+                    DiagnosticoRow(
+                        "VID:PID",
+                        "${dev.vendorId.toString(16)}:${dev.productId.toString(16)} (${dev.driverName})"
+                    )
+                    DiagnosticoRow("baudRate", "${dev.baudRate} bps")
+                }
+                state.nodeInfo?.let { info ->
+                    DiagnosticoRow("radio", "${info.protocol} · ${info.freqMhz} MHz · SF${info.spreadFactor}")
+                    DiagnosticoRow("firmware", info.firmwareVersion)
+                }
+                state.loraError?.let { err ->
                     Text(
-                        "Ninguno — el scanning no detectó dispositivos LC_*",
+                        text = "Error: $err",
                         color = LockChatTheme.colors.error,
+                        fontFamily = TerminalFontFamily,
+                        fontSize = 11.sp
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = viewModel::rescanUsb,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text("RE-ESCANEAR USB", fontFamily = TerminalFontFamily, fontSize = 11.sp)
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::requestUsbPermission,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text("PERMISOS USB", fontFamily = TerminalFontFamily, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            DiagnosticoSection("PEERS Y MÉTRICAS (${state.peerMetrics.size})") {
+                if (state.peerMetrics.isEmpty()) {
+                    Text(
+                        "Sin métricas de peers aún",
+                        color = LockChatTheme.colors.outline,
                         fontFamily = TerminalFontFamily,
                         fontSize = 12.sp
                     )
                 } else {
-                    state.discoveredPeers.forEach { (nodeId, peer) ->
+                    state.peerMetrics.forEach { (nodeId, metric) ->
+                        val handle = state.connectedPeers[nodeId] ?: state.discoveredPeers[nodeId]?.handle ?: "?"
+                        val bleRssi = metric.bleRssiEwma?.let { "${it}dBm" } ?: "—"
+                        val loraSnr = metric.loraSnr?.let { "SNR ${it}dB" } ?: "—"
                         DiagnosticoRow(
-                            "handle=${peer.handle}",
-                            "nodeId=$nodeId rssi=${peer.rssi}"
+                            "$handle ($nodeId)",
+                            "${metric.activeChannel.name} · BLE $bleRssi · LoRa $loraSnr"
                         )
                     }
                 }
             }
 
-            // ── Conexiones GATT activas (salientes / podemos enviar) ──
-            DiagnosticoSection("CONEXIONES SALIENTES (${state.connectedNodeIds.size})") {
-                if (state.connectedNodeIds.isEmpty()) {
-                    Text(
-                        "Ninguna — no hay GATT clients listos para enviar. El peer podría estar conectado a nosotros (entrante) pero nosotros no a él.",
-                        color = LockChatTheme.colors.error,
-                        fontFamily = TerminalFontFamily,
-                        fontSize = 12.sp
-                    )
-                } else {
-                    state.connectedNodeIds.forEach { nodeId ->
-                        val handle = state.connectedPeers[nodeId] ?: "?"
-                        DiagnosticoRow(nodeId, "handle=$handle")
+            DiagnosticoSection("LOG (${state.logLines.size})") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(state.logLines.joinToString("\n")))
+                        scope.launch { snackbarHostState.showSnackbar("Log copiado") }
+                    }) {
+                        Text("COPIAR LOG", fontFamily = TerminalFontFamily, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = viewModel::clearLog) {
+                        Text("LIMPIAR", color = LockChatTheme.colors.error, fontFamily = TerminalFontFamily, fontSize = 11.sp)
                     }
                 }
-            }
-
-            // ── Log ──
-            DiagnosticoSection("LOG (${state.logLines.size})") {
                 if (state.logLines.isEmpty()) {
                     Text(
                         "(vacío)",
@@ -136,7 +199,7 @@ fun DiagnosticoScreen(
                 }
             }
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

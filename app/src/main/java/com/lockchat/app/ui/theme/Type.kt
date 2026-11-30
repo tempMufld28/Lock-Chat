@@ -2,48 +2,28 @@ package com.lockchat.app.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// ─────────────────────────────────────────────────
-// Lock-Chat — Tipografía
-//
-// Fuente sugerida: JetBrains Mono (monoespaciada).
-// Para usarla, coloque los archivos .ttf en app/src/main/res/font/
-// y descomente el bloque de abajo.
-// ─────────────────────────────────────────────────
-
 private val JetBrainsMonoFontFamily: FontFamily = FontFamily.Monospace
 
-/*
-private val JetBrainsMonoFontFamily: FontFamily = FontFamily(
-    Font(resId = com.lockchat.app.R.font.jetbrains_mono_regular, weight = FontWeight.Normal),
-    Font(resId = com.lockchat.app.R.font.jetbrains_mono_bold,    weight = FontWeight.Bold),
-    Font(resId = com.lockchat.app.R.font.jetbrains_mono_italic,  weight = FontWeight.Normal, style = FontStyle.Italic)
-)
-*/
-
 val TerminalFontFamily: FontFamily = JetBrainsMonoFontFamily
-
-// ─────────────────────────────────────────────────
-// Material 3 Typography con JetBrains Mono
-// ─────────────────────────────────────────────────
 
 val LockChatTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = TerminalFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize   = 32.sp,
-        lineHeight = 40.sp
+        lineHeight = 40.sp,
+        fontFeatureSettings = "tnum"
     ),
     displayMedium = TextStyle(
         fontFamily = TerminalFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize   = 28.sp,
-        lineHeight = 36.sp
+        lineHeight = 36.sp,
+        fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
         fontFamily = TerminalFontFamily,
@@ -61,7 +41,8 @@ val LockChatTypography = Typography(
         fontFamily = TerminalFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize   = 16.sp,
-        lineHeight = 22.sp
+        lineHeight = 22.sp,
+        fontFeatureSettings = "tnum"
     ),
     titleLarge = TextStyle(
         fontFamily = TerminalFontFamily,
@@ -109,12 +90,14 @@ val LockChatTypography = Typography(
         fontFamily = TerminalFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize   = 11.sp,
-        lineHeight = 16.sp
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum"
     ),
     labelSmall = TextStyle(
         fontFamily = TerminalFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize   = 10.sp,
-        lineHeight = 14.sp
+        lineHeight = 14.sp,
+        fontFeatureSettings = "tnum"
     )
 )

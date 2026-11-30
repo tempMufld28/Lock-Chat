@@ -18,7 +18,9 @@ data class ContactoEntity(
     val handle: String,
     val addedAt: Long = System.currentTimeMillis(),
     val lastSeen: Long? = null,
-    val isOnline: Boolean = false
+    val isOnline: Boolean = false,
+    val publicKey: String? = null,
+    val verified: Boolean = false
 ) {
     override fun equals(other: Any?) = other is ContactoEntity && nodeId == other.nodeId
     override fun hashCode() = nodeId.hashCode()

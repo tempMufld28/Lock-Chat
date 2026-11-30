@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.security.SecureRandom
+import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -46,6 +48,7 @@ class IdentityDataStore @Inject constructor(
         private val KEY_HAS_IDENTITY = booleanPreferencesKey("has_identity")
         private val KEY_NODE_ID      = stringPreferencesKey("node_id")
         private val KEY_HANDLE       = stringPreferencesKey("handle")
+        private val KEY_PUBLIC_KEY   = stringPreferencesKey("public_key")
     }
 
     init {
@@ -57,7 +60,12 @@ class IdentityDataStore @Inject constructor(
             if (has) {
                 val nodeId = prefs[KEY_NODE_ID] ?: return@launch
                 val handle = prefs[KEY_HANDLE]  ?: return@launch
-                _identity.value = Identity(nodeId = nodeId, handle = handle)
+                val publicKey = ensurePublicKey(prefs[KEY_PUBLIC_KEY])
+                _identity.value = Identity(
+                    nodeId    = nodeId,
+                    handle    = handle,
+                    publicKey = publicKey
+                )
             }
         }
     }
@@ -72,12 +80,18 @@ class IdentityDataStore @Inject constructor(
         return runCatching {
             // Genera nodeId único: 4 bytes aleatorios como hex
             val nodeId = Random.nextBytes(4).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-            val identity = Identity(nodeId = nodeId, handle = handle.trim())
+            val publicKey = generatePublicKey()
+            val identity = Identity(
+                nodeId    = nodeId,
+                handle    = handle.trim(),
+                publicKey = publicKey
+            )
 
             context.dataStore.edit { prefs ->
                 prefs[KEY_HAS_IDENTITY] = true
                 prefs[KEY_NODE_ID]      = identity.nodeId
                 prefs[KEY_HANDLE]       = identity.handle
+                prefs[KEY_PUBLIC_KEY]   = identity.publicKey
             }
             _identity.value    = identity
             _hasIdentity.value = true
@@ -90,7 +104,11 @@ class IdentityDataStore @Inject constructor(
             val prefs  = context.dataStore.data.first()
             val nodeId = prefs[KEY_NODE_ID] ?: error("Sin identidad guardada")
             val handle = prefs[KEY_HANDLE]  ?: error("Handle no encontrado")
-            Identity(nodeId = nodeId, handle = handle).also { _identity.value = it }
+            val publicKey = ensurePublicKey(prefs[KEY_PUBLIC_KEY])
+            Identity(nodeId = nodeId, handle = handle, publicKey = publicKey).also {
+                _identity.value    = it
+                _hasIdentity.value = true
+            }
         }
     }
 
@@ -108,5 +126,25 @@ class IdentityDataStore @Inject constructor(
                 loadIdentity().getOrNull()
             }
         }
+    }
+
+    private fun generatePublicKey(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    private suspend fun ensurePublicKey(currentKey: String?): String {
+        if (!currentKey.isNullOrBlank()) return currentKey
+        var resolved = ""
+        context.dataStore.edit { editPrefs ->
+            val existing = editPrefs[KEY_PUBLIC_KEY]
+            resolved = if (existing.isNullOrBlank()) {
+                generatePublicKey().also { editPrefs[KEY_PUBLIC_KEY] = it }
+            } else {
+                existing
+            }
+        }
+        return resolved
     }
 }

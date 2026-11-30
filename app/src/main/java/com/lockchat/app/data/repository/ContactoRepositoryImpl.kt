@@ -39,18 +39,22 @@ class ContactoRepositoryImpl @Inject constructor(
     // ── Mappers ──────────────────────────────────────────────────────
 
     private fun ContactoEntity.toDomain() = Contact(
-        nodeId   = nodeId,
-        handle   = handle,
-        addedAt  = addedAt,
-        lastSeen = lastSeen,
-        isOnline = isOnline
+        nodeId    = nodeId,
+        handle    = handle,
+        addedAt   = addedAt,
+        lastSeen  = lastSeen,
+        isOnline  = isOnline,
+        publicKey = publicKey,
+        verified  = verified
     )
 
     private fun Contact.toEntity() = ContactoEntity(
-        nodeId   = nodeId,
-        handle   = handle,
-        addedAt  = addedAt,
-        lastSeen = lastSeen,
-        isOnline = isOnline
+        nodeId    = nodeId,
+        handle    = handle,
+        addedAt   = addedAt,
+        lastSeen  = lastSeen,
+        isOnline  = isOnline,
+        publicKey = publicKey,
+        verified  = verified
     )
 }

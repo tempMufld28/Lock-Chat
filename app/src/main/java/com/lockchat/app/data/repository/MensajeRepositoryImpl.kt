@@ -27,15 +27,31 @@ class MensajeRepositoryImpl @Inject constructor(
             list.map { it.toUi() }
         }
 
-    override suspend fun sendMessage(contactId: String, content: String): Result<String> = runCatching {
-        val msgId = UUID.randomUUID().toString()
+    override suspend fun sendMessage(contactId: String, content: String): Result<String> =
+        sendMessage(
+            contactId = contactId,
+            content = content,
+            initialStatus = MessageStatus.SENDING,
+            transportChannel = "BLE",
+            explicitMsgId = null
+        )
+
+    suspend fun sendMessage(
+        contactId: String,
+        content: String,
+        initialStatus: MessageStatus = MessageStatus.SENDING,
+        transportChannel: String = "BLE",
+        explicitMsgId: String? = null
+    ): Result<String> = runCatching {
+        val msgId = explicitMsgId ?: UUID.randomUUID().toString()
         val msg = MensajeEntity(
-            msgId         = msgId,
-            contactNodeId = contactId,
-            direction     = "OUT",
-            content       = content,
-            timestamp     = System.currentTimeMillis(),
-            status        = "SENDING"
+            msgId            = msgId,
+            contactNodeId    = contactId,
+            direction        = "OUT",
+            content          = content,
+            timestamp        = System.currentTimeMillis(),
+            status           = initialStatus.name,
+            transportChannel = transportChannel
         )
         dao.insert(msg)
         msgId
@@ -46,19 +62,44 @@ class MensajeRepositoryImpl @Inject constructor(
         dao.updateStatus(msgId, status.name)
     }
 
-    /** Guardar mensaje INCOMING recibido vía BLE */
-    suspend fun saveIncoming(contactNodeId: String, content: String, senderHandle: String) {
+    /** Actualizar canal y status de un mensaje */
+    suspend fun updateChannelAndStatus(msgId: String, channel: String, status: MessageStatus) {
+        dao.updateChannelAndStatus(msgId, channel, status.name)
+    }
+
+    /** Guardar mensaje INCOMING recibido vía BLE/LoRa (idempotente por msgId) */
+    suspend fun saveIncoming(
+        contactNodeId: String,
+        content: String,
+        senderHandle: String,
+        msgId: String = UUID.randomUUID().toString(),
+        transportChannel: String = "BLE"
+    ) {
+        if (dao.getById(msgId) != null) return
         val msg = MensajeEntity(
-            msgId         = UUID.randomUUID().toString(),
-            contactNodeId = contactNodeId,
-            direction     = "IN",
-            content       = content,
-            timestamp     = System.currentTimeMillis(),
-            status        = "DELIVERED",
-            leido         = false
+            msgId            = msgId,
+            contactNodeId    = contactNodeId,
+            direction        = "IN",
+            content          = content,
+            timestamp        = System.currentTimeMillis(),
+            status           = "DELIVERED",
+            leido            = false,
+            transportChannel = transportChannel
         )
         dao.insert(msg)
     }
+
+    suspend fun getQueuedOutgoing(): List<MensajeEntity> =
+        dao.getQueuedOutgoing()
+
+    suspend fun getById(msgId: String): MensajeEntity? =
+        dao.getById(msgId)
+
+    fun observeLatestPerContact(): Flow<Map<String, MensajeEntity>> =
+        dao.observeLatestPerContact().map { list -> list.associateBy { it.contactNodeId } }
+
+    fun observeUnreadCounts(): Flow<Map<String, Int>> =
+        dao.observeUnreadCounts().map { list -> list.associate { it.contactNodeId to it.unreadCount } }
 
     override suspend fun retryMessage(messageId: String): Result<Unit> = runCatching {
         dao.updateStatus(messageId, "SENDING")
@@ -78,11 +119,14 @@ class MensajeRepositoryImpl @Inject constructor(
     // ── Mapper ──────────────────────────────────────────────────────
 
     private fun MensajeEntity.toUi() = MessageUi(
-        id            = msgId,
-        content       = content,
-        timestamp     = timeFormat.format(Date(timestamp)),
-        direction     = if (direction == "OUT") Direction.OUTGOING else Direction.INCOMING,
-        status        = MessageStatus.valueOf(status.ifBlank { "SENT" }),
-        senderHandle  = null  // se populará desde ContactRepository cuando sea necesario
+        id               = msgId,
+        content          = content,
+        timestamp        = timeFormat.format(Date(timestamp)),
+        direction        = if (direction == "OUT") Direction.OUTGOING else Direction.INCOMING,
+        status           = runCatching { MessageStatus.valueOf(status.ifBlank { "SENT" }) }
+            .getOrDefault(MessageStatus.SENT),
+        senderHandle     = null,  // se populará desde ContactRepository cuando sea necesario
+        transportChannel = transportChannel,
+        timestampMillis  = timestamp
     )
 }

@@ -1,13 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Filtro de dispositivos USB para ESP32 (Fase 3).
-    Detecta los chips UART más comunes en placas ESP32.
+    Filtro de dispositivos USB para módulos LoRa / ESP32.
+    Detecta los puentes USB-UART y controladores CDC nativos más comunes.
 -->
 <resources>
-    <!-- CP2102 (Silicon Labs) — el más común en ESP32 DevKit -->
+    <!-- Silicon Labs CP2102 / CP2104 / CP2102N -->
     <usb-device vendor-id="4292" product-id="60000" />
-    <!-- CH340 / CH341 (Chinese clone) -->
+    <usb-device vendor-id="4292" product-id="60016" />
+
+    <!-- WCH CH340 / CH341 / CH9102 / CH343 -->
     <usb-device vendor-id="6790" product-id="29987" />
+    <usb-device vendor-id="6790" product-id="21972" />
+    <usb-device vendor-id="6790" product-id="21971" />
+
+    <!-- Espressif ESP32-S3 / C3 / S2 USB-JTAG / CDC nativo -->
+    <usb-device vendor-id="12346" product-id="4097" />
+    <usb-device vendor-id="12346" product-id="2" />
+
     <!-- FTDI FT232 -->
     <usb-device vendor-id="1027" product-id="24577" />
 </resources>

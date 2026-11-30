@@ -1,5 +1,6 @@
 package com.lockchat.app.ui.screens.onboarding
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,11 +20,25 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.google.accompanist.permissions.MultiplePermissionsState
+import com.google.accompanist.permissions.rememberMultiplePermissionsState
 import com.lockchat.app.ui.components.SignalWavesIcon
 import com.lockchat.app.ui.theme.LockChatTheme
 import com.lockchat.app.ui.theme.TerminalFontFamily
+
+private fun buildRuntimePermissions(): List<String> = buildList {
+    add(android.Manifest.permission.CAMERA)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        add(android.Manifest.permission.BLUETOOTH_SCAN)
+        add(android.Manifest.permission.BLUETOOTH_CONNECT)
+        add(android.Manifest.permission.BLUETOOTH_ADVERTISE)
+    } else {
+        add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        add(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+}
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -34,22 +49,8 @@ fun OnboardingScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
 
-    val requiredPermissions = remember {
-        buildList {
-            add(android.Manifest.permission.CAMERA)
-            add(android.Manifest.permission.BLUETOOTH_SCAN)
-            add(android.Manifest.permission.BLUETOOTH_CONNECT)
-            add(android.Manifest.permission.BLUETOOTH_ADVERTISE)
-            // Android 13+: requerido para el foreground service (notificación persistente)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                add(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-    }
-    val multiplePermissionsState = rememberMultiplePermissionsState(
-        permissions = requiredPermissions
-    )
-
+    val requiredPermissions = remember { buildRuntimePermissions() }
+    val multiplePermissionsState = rememberMultiplePermissionsState(permissions = requiredPermissions)
     var showPermissionsStep by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.isComplete) {
@@ -69,9 +70,7 @@ fun OnboardingScreen(
     }
 
     if (showPermissionsStep) {
-        PermissionsRequestScreen(
-            permissionsState = multiplePermissionsState
-        )
+        PermissionsRequestScreen(permissionsState = multiplePermissionsState)
     } else {
         Column(
             modifier = Modifier
@@ -81,12 +80,7 @@ fun OnboardingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Logo / ícono animado pixelado
-            SignalWavesIcon(
-                size = 80.dp,
-                animate = true
-            )
-
+            SignalWavesIcon(size = 80.dp, animate = true)
             Spacer(Modifier.height(16.dp))
 
             Text(
@@ -98,23 +92,33 @@ fun OnboardingScreen(
             )
 
             Text(
-                text       = "BLE · LoRa Red",
+                text       = "BLE · LoRa USB-C Red",
                 style      = MaterialTheme.typography.labelMedium,
                 color      = LockChatTheme.colors.primary,
                 textAlign  = TextAlign.Center,
                 fontFamily = TerminalFontFamily
             )
 
-            Spacer(Modifier.height(56.dp))
+            Spacer(Modifier.height(48.dp))
 
-            // ── Handle ──────────────────────────────────────
-            Text(
-                text  = "Elige tu nombre de usuario",
-                style = MaterialTheme.typography.labelSmall,
-                color = LockChatTheme.colors.primary,
-                fontFamily = TerminalFontFamily,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text  = "Elige tu nombre de usuario",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LockChatTheme.colors.primary,
+                    fontFamily = TerminalFontFamily
+                )
+                Text(
+                    text  = "${state.handle.length}/16",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LockChatTheme.colors.outline,
+                    fontFamily = TerminalFontFamily
+                )
+            }
             Spacer(Modifier.height(6.dp))
 
             OutlinedTextField(
@@ -169,21 +173,20 @@ fun OnboardingScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text  = "Visible para todos en la red. Solo letras minúsculas, números y _",
+                text  = "3 a 16 caracteres: minúsculas, números y _. Visible para contactos cercanos.",
                 style = MaterialTheme.typography.bodySmall,
                 color = LockChatTheme.colors.outline,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(36.dp))
 
-            // ── Botón crear ──────────────────────────────────
             Button(
                 onClick  = {
                     keyboard?.hide()
                     viewModel.onCreateIdentity()
                 },
-                enabled  = state.handle.isNotBlank() && !state.isLoading,
+                enabled  = state.handle.length >= 3 && !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -225,12 +228,7 @@ fun PermissionsRequestScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // Pixelated signal icon animates while asking for permissions
-        SignalWavesIcon(
-            size = 80.dp,
-            animate = true
-        )
-
+        SignalWavesIcon(size = 80.dp, animate = true)
         Spacer(Modifier.height(24.dp))
 
         Text(
@@ -243,17 +241,23 @@ fun PermissionsRequestScreen(
 
         Spacer(Modifier.height(16.dp))
 
+        val btNote = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            "2. [BLUETOOTH]\n   Para descubrir y comunicarte con nodos cercanos sin internet."
+        } else {
+            "2. [UBICACIÓN / BLE]\n   Requerido por Android < 12 para descubrir nodos Bluetooth cercanos."
+        }
+
         Text(
             text       = "Para operar como un nodo en la Red descentralizada, Lock-Chat necesita acceder a:\n\n" +
                          "1. [CÁMARA]\n   Para escanear códigos QR de tus contactos.\n\n" +
-                         "2. [BLUETOOTH]\n   Para descubrir y comunicarte con nodos cercanos sin internet.\n\n" +
+                         "$btNote\n\n" +
                          "3. [NOTIFICACIONES]\n   Para mantener el servicio de red activo en segundo plano.",
             style      = MaterialTheme.typography.bodyMedium,
             color      = LockChatTheme.colors.onBackground,
             fontFamily = TerminalFontFamily
         )
 
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(40.dp))
 
         Button(
             onClick  = { permissionsState.launchMultiplePermissionRequest() },
@@ -274,10 +278,6 @@ fun PermissionsRequestScreen(
     }
 }
 
-// ─────────────────────────────────────────────────
-// Componente de campo de texto reutilizable (terminal style)
-// Exportado para uso en otras pantallas
-// ─────────────────────────────────────────────────
 @Composable
 fun TerminalTextField(
     value: String,
@@ -303,11 +303,11 @@ fun TerminalTextField(
             placeholder   = {
                 Text(hint, color = LockChatTheme.colors.outline, fontFamily = TerminalFontFamily)
             },
-            isError       = error != null,
+            isError         = error != null,
             keyboardOptions = keyboardOptions,
-            singleLine    = true,
-            shape         = RoundedCornerShape(4.dp),
-            colors        = OutlinedTextFieldDefaults.colors(
+            singleLine      = true,
+            shape           = RoundedCornerShape(4.dp),
+            colors          = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor      = LockChatTheme.colors.primary,
                 unfocusedBorderColor    = LockChatTheme.colors.outline,
                 focusedTextColor        = LockChatTheme.colors.onBackground,
@@ -330,27 +330,10 @@ fun TerminalTextField(
     }
 }
 
-// ─────────────────────────────────────────────────
-// Gate de permisos reutilizable
-// Muestra la pantalla de solicitud de permisos si falta
-// alguno, o el contenido normal si ya están concedidos.
-// Usado por pantallas a las que llegan usuarios que ya
-// tienen identidad (y por tanto saltan el onboarding).
-// ─────────────────────────────────────────────────
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
 fun LockChatPermissionsGate(content: @Composable () -> Unit) {
-    val requiredPermissions = remember {
-        buildList {
-            add(android.Manifest.permission.CAMERA)
-            add(android.Manifest.permission.BLUETOOTH_SCAN)
-            add(android.Manifest.permission.BLUETOOTH_CONNECT)
-            add(android.Manifest.permission.BLUETOOTH_ADVERTISE)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                add(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-    }
+    val requiredPermissions = remember { buildRuntimePermissions() }
     val permissionsState = rememberMultiplePermissionsState(permissions = requiredPermissions)
 
     if (permissionsState.allPermissionsGranted) {

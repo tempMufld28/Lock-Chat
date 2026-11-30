@@ -21,6 +21,7 @@ enum class Direction {
 }
 
 enum class MessageStatus {
+    QUEUED,     // encolado offline esperando reconexión
     SENDING,    // en cola / esperando ACK de transporte   (icono: ○)
     SENT,       // entregado al canal BLE/LoRa             (icono: ✓)
     DELIVERED,  // ACK recibido del destinatario           (icono: ✓✓)
@@ -37,5 +38,7 @@ data class MessageUi(
     val timestamp: String,          // formateado: "11:05 a.m."
     val direction: Direction,
     val status: MessageStatus,
-    val senderHandle: String?       // null si es OUTGOING propio
+    val senderHandle: String?,      // null si es OUTGOING propio
+    val transportChannel: String = "BLE",
+    val timestampMillis: Long = 0L
 )

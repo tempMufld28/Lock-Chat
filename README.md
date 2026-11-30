@@ -10,8 +10,6 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202024.05-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white&labelColor=0D0D0D)](https://developer.android.com/jetpack/compose)
 [![License](https://img.shields.io/badge/licencia-GNU%20GPLv3-00FF41?style=for-the-badge&labelColor=0D0D0D)](LICENSE)
 
-[🌐 Página oficial](https://tempmufld28.github.io/Lock-Chat-Web/) ·
-[💻 Repo Web](https://github.com/tempMufld28/Lock-Chat-Web) ·
 [📦 Releases](https://github.com/tempMufld28/Lock-Chat/releases)
 
 </div>
@@ -111,7 +109,7 @@ Lock-Chat sigue **Clean Architecture + MVVM** con inyección de dependencias med
 | **QR** | ZXing 3.5.3 + CameraX 1.3.4 + ML Kit Barcode 17.3.0 |
 | **Permisos** | Accompanist Permissions 0.34.0 |
 | **Build** | AGP 8.13.2 · Gradle · KSP |
-| **CI/CD** | GitHub Actions (build APK + deploy Pages) |
+| **CI/CD** | GitHub Actions (tests + build APK + releases) |
 | **Min SDK** | 26 (Android 8.0) |
 | **Target SDK** | 35 (Android 15) |
 
@@ -175,8 +173,6 @@ Lock-Chat/
 └── README.md
 ```
 
-> 🌐 El sitio web oficial y portal de descarga ahora vive en un repositorio independiente: **[tempMufld28/Lock-Chat-Web](https://github.com/tempMufld28/Lock-Chat-Web)** (`https://tempmufld28.github.io/Lock-Chat-Web/`).
-
 ---
 
 ##  Pantallas y flujo
@@ -214,21 +210,17 @@ Para compilar el release firmado, configura tu keystore en `app/build.gradle.kts
 
 ##  Descarga e instalación
 
-La forma más sencilla es desde la página oficial:
-
-> 🌐 **https://tempmufld28.github.io/Lock-Chat-Web/**
-
-O descarga directamente el APK desde el último release:
+Descarga directamente el APK desde el último release en GitHub:
 
 > 📦 **https://github.com/tempMufld28/Lock-Chat/releases/latest**
 
 Pasos de instalación:
 
-1. Pulsa **DESCARGAR APK** en la página.
+1. Descarga `Lock-Chat.apk` desde el último release en GitHub.
 2. Abre el archivo `Lock-Chat.apk` desde notificaciones o la carpeta Descargas.
-3. Permite **"Instalar desde origen desconocido"** para tu navegador.
+3. Permite **"Instalar desde origen desconocido"** para tu navegador o gestor de archivos.
 4. Pulsa **Instalar** y espera a que finalice.
-5. Abre la app y concede los permisos de **Bluetooth**, **Ubicación** y **Notificaciones**.
+5. Abre la app y concede los permisos de **Bluetooth**, **Ubicación** (Android < 12) y **Notificaciones**.
 
 ---
 
@@ -254,7 +246,7 @@ Pasos de instalación:
 - [x] Buzón de Solicitudes y notificaciones locales
 - [x] Diagnóstico BLE / LoRa USB-C en tiempo real con selector de política
 - [x] Driver USB-C serial para LoRa (ESP32) con handshake AT, watchdog y failover automático BLE ↔ LoRa
-- [x] Sitio web desacoplado en `Lock-Chat-Web` + CI/CD con releases y SHA-256
+- [x] CI/CD con pruebas unitarias, releases automáticos y SHA-256
 - [ ] Cifrado E2E completo con X3DH / Double Ratchet
 - [ ] SQLCipher para base de datos cifrada
 - [ ] Bloqueo biométrico de la app

@@ -64,17 +64,3 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Notify Lock-Chat-Web Repository
-        if: startsWith(github.ref, 'refs/tags/v') && secrets.WEB_DISPATCH_TOKEN != ''
-        env:
-          GH_TOKEN: ${{ secrets.WEB_DISPATCH_TOKEN }}
-          TAG_NAME: ${{ github.ref_name }}
-        run: |
-          SHA=$(awk '{print $1}' app/build/outputs/apk/release/SHA256SUMS.txt)
-          gh api repos/tempMufld28/Lock-Chat-Web/dispatches \
-            -f event_type="new-release" \
-            -f client_payload[tag]="$TAG_NAME" \
-            -f client_payload[version]="${TAG_NAME#v}" \
-            -f client_payload[sha256]="$SHA" \
-            -f client_payload[apkUrl]="https://github.com/tempMufld28/Lock-Chat/releases/download/$TAG_NAME/Lock-Chat.apk"
